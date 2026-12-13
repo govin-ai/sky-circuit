@@ -1,0 +1,196 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><title>晴空飞驰 · SKY CIRCUIT</title>
+<style>
+*{box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+body{margin:0;overflow:hidden;background:#46bafa;color:white;font:bold italic clamp(14px,3vh,26px) Arial,sans-serif;text-shadow:0 2px 4px #10265699}
+canvas,main{position:fixed;inset:0;width:100%;height:100%}
+button{font:inherit;color:inherit;cursor:pointer;border:2px solid #dbf7ff9e;background:#102c5b77;text-shadow:inherit;box-shadow:inset 0 0 14px #7dcaff80,0 3px 8px #102c5b42}
+button:active,.on{filter:brightness(1.5);transform:scale(.94)}
+#rank,#lap,#pause,#speed,#left,#right,#drift,#nitro,#msg,#menu{position:absolute}
+#rank,#lap{top:4%;background:linear-gradient(110deg,#072754cf,#124b8c55);padding:.15em .9em;border-bottom:3px solid #6ef5ff;transform:skew(-10deg)}
+#rank{left:4%}#lap{right:4%;text-align:right}
+b{font-size:2em;line-height:1;color:#fff}small{font-size:.65em;letter-spacing:1px}#rank b{color:#ffe24d}
+#pause{left:50%;top:4%;translate:-50%;border-radius:50%;width:clamp(36px,7vh,54px);aspect-ratio:1;font-style:normal}
+#speed{bottom:5%;left:50%;translate:-50%;text-align:center;width:min(35vw,45vh);font-size:min(3.5vw,3.5vh)}
+#meter{display:block;background:#0c173c99;padding:3px;transform:skew(-24deg);margin-top:.3em;height:1.6vh;min-height:9px}
+#fill{display:block;height:100%;background:linear-gradient(90deg,#008cff,#64ffff);box-shadow:0 0 8px cyan}
+#left,#right{bottom:7%;width:min(13vw,18vh);height:min(17vw,21vh);font-size:min(10vw,14vh);line-height:1;background:linear-gradient(130deg,#0b28589e,#088fff87);border-radius:26%;font-style:normal}
+#left{left:3%}#right{left:calc(4% + min(13vw,18vh))}
+#drift,#nitro{aspect-ratio:1;border-radius:50%;font-weight:1000}
+#drift{right:4%;bottom:7%;width:min(17vw,23vh);background:linear-gradient(145deg,#ffde54,#ff6e00 60%,#ffae00);border:4px double #fff5a1;box-shadow:0 0 0 6px #3a2b2377,inset 0 0 0 4px #bc410488;font-size:min(5vw,5.2vh)}
+#nitro{bottom:30%;right:calc(4% + min(14vw,19vh));width:min(13vw,16vh);background:linear-gradient(#40dfff,#0069ee);font-size:min(3.5vw,3.4vh)}
+#nitro:disabled{filter:grayscale(.6);opacity:.6}
+#msg{top:24%;left:50%;translate:-50%;font-size:1.5em;color:#ffef77;white-space:nowrap}
+#menu{text-align:center;inset:0;pointer-events:none;background:linear-gradient(#06469b45,transparent 50%,#08204c88)}
+h1{font-size:min(14vw,12vh);letter-spacing:-.06em;line-height:1;margin:3vh 0 1vh;transform:skew(-10deg);text-shadow:0 .055em #0076d9,0 .11em #073989,0 .14em .18em #11479d}
+h1 span{color:#ffed55}#sub{font-size:min(4vw,3.5vh);letter-spacing:.12em;margin-top:2.7vh}
+#start{position:absolute;bottom:11%;left:50%;translate:-50%;pointer-events:auto;border-radius:12px;width:min(60vw,44vh);padding:.35em;background:linear-gradient(#ffed72,#ff9706);border:3px solid #fff9bd;box-shadow:0 5px #c95100,0 9px 14px #041e5944;font-size:min(6vw,4.6vh);font-weight:1000}
+footer{position:absolute;bottom:2%;width:100%;font-size:min(3.2vw,2.6vh)}
+@media(orientation:portrait){#nitro{bottom:20%;right:7%}#speed{bottom:8%}h1{margin-top:10vh}}
+</style>
+<canvas id="view"></canvas>
+<main hidden id="hud"><div id="rank"><b id="pos">4</b> / 4<br><small>排名　POS</small></div><button id="pause" aria-label="暂停">Ⅱ</button><div id="lap">圈数 <b id="round">1</b> / 3<br><small id="timer"></small></div>
+<div id="speed"><b id="km">0</b> <small>KM/H</small><i id="meter"><i id="fill"></i></i></div>
+<button id="left" aria-label="向左">‹</button><button id="right" aria-label="向右">›</button><button id="drift">漂移</button><button id="nitro">氮气</button><div id="msg"></div></main>
+<section id="menu"><h1 id="title">晴空<span>飞驰</span></h1><div id="sub">SKY CIRCUIT　/　海湾赛车场</div><button id="start">开始比赛　»</button><footer>自动油门　 ← → 转向　 空格漂移　 Shift 氮气　 P 暂停</footer></section>
+<script>
+const $=s=>document.getElementById(s),c=$('view'),g=c.getContext('2d'),sin=Math.sin,cos=Math.cos;
+let W,H,U,Y,bg;
+function rect(color,...a){g.fillStyle=color;g.fillRect(...a)}
+function poly(color,...a){g.fillStyle=color;g.beginPath();for(let i=0;i<a.length;i+=2)g.lineTo(a[i],a[i+1]);g.closePath();g.fill()}
+function oval(color,x,y,w,h){g.fillStyle=color;g.beginPath();g.ellipse(x,y,w,h,0,0,7);g.fill()}
+function grad(y,z,...a){let b=g.createLinearGradient(0,y,0,z);a.forEach((v,i)=>b.addColorStop(i/(a.length-1),v));return b}
+function resize(){
+ W=innerWidth;H=innerHeight;U=Math.min(H,W*.92);Y=H*.32;
+ let d=Math.min(devicePixelRatio,2);c.width=W*d;c.height=H*d;g.scale(d,d)
+ rect(grad(0,Y,'#1389f0','#62d4ff','#e3f8ff'),0,0,W,H)
+ for(let i=0;i<22;i++){
+ let x=(i*.618%1)*W,y=Y*(.2+.55*(sin(i*7)+1)/2)
+ for(let j=-3;j<=3;j++)oval('#ffffffbd',x+j*U*.027,y,U*.045,U*(.012+.03*cos(j*.5)))}
+ for(let layer=0;layer<2;layer++)for(let x=-U;x<W+U;x+=U*.08){
+ let y=Y-U*(.1+.06*sin(x/U*14+layer)+.02*cos(x/U*52))*(layer?.58:1)
+ poly(layer?'#389694':'#71b8dc',x-U*.17,Y,x,y,x+U*.19,Y)
+ poly(layer?'#60b886':'#96d4e5',x-U*.17,Y,x,y,x-U*.03,Y)}
+ rect(grad(Y,H,'#91d840','#47a93f'),0,Y,W,H)
+ bg=document.createElement('canvas');bg.width=c.width;bg.height=c.height;bg.getContext('2d').drawImage(c,0,0)
+}
+onresize=resize;resize()
+let state='home',dist=0,speed=0,x=0,v=0,gas=1,boost=0,slide=0,time=0,hit=0,ai=[],keys={},last=0;
+const L=1200,finish=3*L,clock=t=>Math.floor(t/60)+':'+(t%60).toFixed(2).padStart(5,'0');
+function reset(){dist=speed=x=v=boost=slide=time=hit=0;gas=1;ai=[0,1,2].map(i=>({d:10+i*9,l:(i-1)*.58,k:i}))}
+reset()
+function play(){if(state!=='pause')reset();state='race';$('hud').hidden=false;$('menu').hidden=true;$('start').blur()}
+function stop(done=false){
+ if(state!=='race')return;state=done?'end':'pause';keys={};$('hud').hidden=true;$('menu').hidden=false;
+ $('title').textContent=done?'第 '+rank()+' 名':'比赛暂停';$('sub').textContent='海湾赛车场　/　'+clock(time);$('start').textContent=done?'再来一局　»':'继续比赛　»'
+}
+$('start').onclick=play;$('pause').onclick=()=>stop();onblur=()=>stop()
+function press(k){
+ if(k==='nitro'&&gas>=.99&&boost<=0){boost=2;gas=0}
+ keys[k]=true
+}
+for(let k of ['left','right','drift','nitro']){
+ let b=$(k);b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);press(k)};b.onlostpointercapture=b.onpointerup=b.onpointercancel=()=>keys[k]=false
+}
+let map={ArrowLeft:'left',KeyA:'left',KeyD:'right',ArrowRight:'right',Space:'drift',ShiftLeft:'nitro',ShiftRight:'nitro'}
+onkeydown=e=>{if(e.repeat)return;if(['KeyP','Escape'].includes(e.code)){state==='race'?stop():state==='pause'&&play();return}
+ if(state!=='race'){if(['Space','Enter'].includes(e.code)){e.preventDefault();play()}return}
+ if(map[e.code]){e.preventDefault();press(map[e.code])}}
+onkeyup=e=>keys[map[e.code]]=false
+const rank=()=>1+ai.filter(a=>a.d>dist).length
+function bend(d){return .75*sin(d*Math.PI/200)-.47*sin(d*Math.PI/100)}
+function update(dt){
+ let steer=(keys.right?1:0)-(keys.left?1:0),drift=keys.drift&&steer&&speed>65;
+ time+=dt;hit-=dt;boost-=dt;
+ if(drift){slide+=dt;gas=Math.min(1,gas+dt*.62)}
+ else{if(slide>.32)boost=Math.max(boost,.62);slide=0}
+ let target=boost>0?288:drift?161:199
+ speed+=Math.min(86*dt,(target-speed)*dt*2.4)
+ v+=(steer*(drift?1.65:1.26)-v)*Math.min(1,dt*(drift?5:9))
+ x+=dt*(v-bend(dist)*speed/240)
+ if(Math.abs(x)>.91){x=Math.sign(x)*.9;speed=Math.max(68,speed-55);v=-Math.sign(x)*.45;hit=.35}
+ dist+=speed*dt/3.6
+ for(let a of ai){
+ a.d+=dt*(46+3*a.k+2*sin(time+a.k));a.l=(a.k-1)*.57+.12*sin(time*1.5+a.k)
+ if(Math.abs(a.d-dist)<2.6&&Math.abs(x-a.l)<.19&&hit<=0){v=x>a.l?1.6:-1.6;speed*=.76;hit=.55}}
+ $('pos').textContent=rank();$('round').textContent=Math.min(3,1+Math.floor(dist/L));$('timer').textContent=clock(time)
+ $('km').textContent=Math.round(speed);$('fill').style.width=gas*100+'%';$('nitro').disabled=gas<.99||boost>0
+ $('msg').textContent=hit>0?'碰撞减速':boost>0?'极速喷射！':drift?'漂移集气':time<2?'出发！':''
+ if(dist>=finish)stop(true)
+}
+function kart(X,y,s,color,player){
+ g.save();g.translate(X,y);g.scale(s,s)
+ oval('#10162f80',0,-3,56,10)
+ if(player)g.transform(1,0,-v*(slide?.35:.11),1,0,0)
+ let dark='#122441'
+ for(let i of [-1,1]){
+ g.save();g.scale(i,1)
+ rect('#121628',31,-28,17,28);rect('#374562',33,-27,12,17)
+ poly(color,16,-25,36,-42,47,-40,50,-13,33,-8)
+ poly('#e4fcff',24,-24,38,-40,45,-39,38,-26)
+ rect(dark,35,-39,5,17);g.restore()}
+ poly(dark,-32,-14,-27,-42,27,-42,32,-14)
+ oval('#101939',0,-46,20,19);oval(grad(-70,-33,'white','#effaff','#86aacf'),0,-51,18,18)
+ poly(color,-5,-69,5,-69,8,-42,-8,-42)
+ poly('#174178',-18,-56,-13,-48,13,-48,18,-56,17,-44,10,-40,-10,-40,-17,-44)
+ poly(color,-44,-30,44,-30,34,-6,-34,-6)
+ poly('#ffffff',-47,-36,47,-36,43,-30,-43,-30)
+ rect(color,-46,-34,92,4)
+ poly(dark,-36,-24,36,-24,29,-8,-29,-8)
+ for(let i of [-1,1]){
+ rect('#ff3352',i*25-8,-22,16,5);rect('#fff3a9',i*25-6,-22,12,2)
+ oval('#aacce4',i*20,-8,8,6);oval('#122241',i*20,-8,6,5)
+ if(player&&speed>60){
+ let a=i*20,h=(boost>0?106:26)*(1+.15*sin(time*50))
+ poly(grad(-10,h,'#fff','#00edff','#037fff00'),a-6,-9,a+6,-9,a+i*8,h)
+ poly('#ffffffaa',a-3,-9,a+3,-9,a,h*.4)
+ if(slide||boost>0)poly('#65eaffbb',i*43,-18,i*47,-18,i*92,139)
+ }}
+ rect(color,-12,-23,24,13);rect('#fff',-6,-20,12,4)
+ g.restore()
+}
+function scene(){
+ g.drawImage(bg,0,0,W,H)
+ let home=state==='home',D=H*.36,R=Math.min(U*.68,W*.59),curve=0,slope=0,points=[]
+ for(let j=-5;j<=215;j++){
+ let z=j-dist%1,t=10/(10+z)
+ if(j>=0){slope+=bend(dist+j)*.005;curve+=slope}
+ points[j]=({x:W/2+R*t*(curve-x*.69),y:Y+D*t,r:R*t,n:Math.floor(dist)+j})
+ }
+ function band(a,b,l,r,color){
+ poly(color,a.x+l*a.r,a.y,a.x+r*a.r,a.y,b.x+r*b.r,b.y+.7,b.x+l*b.r,b.y+.7)}
+ let road=grad(Y,H,'#7c89a2','#505871','#363d54')
+ rect(road,0,points[215].y,W,H)
+ for(let j=215;j>-5;j--){
+ let a=points[j],b=points[j-1],n=a.n,r=a.r,q=a.x,y=a.y
+ for(let i of [-1,1]){
+ band(a,b,i,i*45,n%10<5?'#88c841':'#83c33e')
+ band(a,b,i*.94,i,n%6<3?'white':'#22afff')
+ band(a,b,i*.91,i*.92,'#f5f8ff')
+ if(n%9<4)band(a,b,i*.46,i*.471,'#c2cfe0')
+ }
+ band(a,b,-.009,.009,'#ffcc48')
+ if(n%L<2&&n>=0)for(let k=-10;k<10;k++)band(a,b,k*.1,k*.1+.1,(k+n)%2?'white':'#263551')
+ if(n%12===0&&j>1){
+ for(let i of [-1,1]){
+ g.save();g.translate(q+i*r*1.37,y);g.scale(i*r/100,r/100)
+ if(n%144<60){
+ rect('#e7f5ff',0,-90,160,90);rect('#24558d',0,-81,160,29)
+ for(let k=0;k<10;k++)rect('#8bdaff',k*16,-81,2,29)
+ for(let k=0;k<4;k++){rect("#41618a",5+k*40,-29,31,29);rect("#92aec9",6+k*40,-26,29,3)}
+ rect('#1b85ed',0,-40,160,9);rect('#f6fcff',-12,-95,185,8);rect('#3b7fae',-12,-88,185,4)
+ }else{
+ rect('#76543c',0,-48,5,48);oval('#198663',2,-52,24,30);oval('#57bb4e',-3,-61,19,24);oval('#a4df47',-7,-70,11,10)}
+ rect('#daeaff',-19,-77,1.6,77);poly(i>0?'#ff8630':'#0283fa',-18,-77,3,-77,3,-54,-18,-60)
+ g.restore()
+ }}
+ for(let i of [-1,1]){
+ let p=q+i*r*1.09,m=b.x+i*b.r*1.09
+ poly(n%8<4?'#127dd3':'#249fea',p,y,p,y-r*.09,m,b.y-b.r*.09,m,b.y+1)
+ poly('white',p,y-r*.09,p,y-r*.11,m,b.y-b.r*.11,m,b.y-b.r*.09)
+ }
+ if(j>2&&(n%L===36||n%L===0&&n>0)){
+ g.save();g.translate(q,y);g.scale(r/100,r/100)
+ for(let i of [-110,100])rect('#edfaff',i,-84,10,84)
+ rect('#fff',-113,-100,226,29);rect('#0460c1',-113,-98,226,24)
+ g.fillStyle='white';g.textAlign='center';g.font='italic 900 18px Arial';g.fillText(n%L?'SKY   CIRCUIT':'FINISH',0,-79)
+ for(let k=0;k<4;k++)for(let l=0;l<4;l++)if((k+l)%2)for(let i of [-104,80])rect('white',i+k*6,-98+l*6,6,6)
+ g.restore()}
+ }
+ let t=1,base=Y+D
+ for(let a of [...ai].sort((a,b)=>b.d-a.d)){
+ let z=a.d-dist;if(z< -3||z>210||home)continue
+ let p=points[Math.round(z+dist%1)];t=10/(10+z)
+ kart(p.x+p.r*a.l,Y+D*t,R*t*.003,['#ff365d','#ffb500','#a769ff'][a.k],false)
+ }
+ if(boost>0)for(let i=0;i<40;i++){
+ let f=(i*.231+time*2)%1,dx=cos(i*7)*W,dy=sin(i*7)*H
+ poly('#d8fbff88',W/2+dx*f,Y+dy*f,W/2+dx*(f+.2),Y+dy*(f+.2),W/2+dx*f+2,Y+dy*f+2)}
+ kart(W/2+x*R*.31,base,R*(home?.0041:.003),'#09ceff',true)
+}
+function frame(now){
+ let dt=Math.min(.06,(now-last)/1000);last=now
+ if(state==='race')update(dt)
+ scene();requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
+</script></html>
